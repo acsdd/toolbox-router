@@ -189,8 +189,7 @@ test("router shutdown requests graceful IPC cleanup before falling back to kill"
   assert.equal(child.exitCode, 0);
 });
 
-test("portable preparation starts the GUI before returning its extracted headless runtime", async () => {
-  const config = parseConfig({ TOOLBOX_ROUTER_MCP_RUNTIME: "portable" });
+function createPortableGui() {
   const gui = new EventEmitter();
   gui.exitCode = null;
   gui.signalCode = null;
@@ -201,16 +200,34 @@ test("portable preparation starts the GUI before returning its extracted headles
     });
     return true;
   };
+  return gui;
+}
+
+function createArtifactPorts() {
+  return {
+    readFile: async () => {
+      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    },
+    statImpl: async () => ({ size: 1024, isFile: () => true, isDirectory: () => false }),
+    hashFile: async () => "0".repeat(64),
+  };
+}
+
+test("portable preparation starts the GUI before returning its extracted headless runtime", async () => {
+  const config = parseConfig({ TOOLBOX_ROUTER_MCP_RUNTIME: "portable" });
+  const gui = createPortableGui();
   let spawnOptions;
+  let spawnedCommand;
   const prepared = await prepareMcpRuntime(config, {
     env: { PATH: "kept-path" },
     tempRoot: "D:/Temp",
-    portableExe: "D:/Dist/ModelFarm-Portable-0.9.25.exe",
-    spawnImpl: (_command, _args, options) => {
+    portableExe: "D:/Dist/ModelFarm-Portable-1.4.0.exe",
+    ...createArtifactPorts(),
+    spawnImpl: (command, _args, options) => {
+      spawnedCommand = command;
       spawnOptions = options;
       return gui;
     },
-    existsSync: () => true,
     findPortableRuntimeImpl: async () => ({
       runtime: "portable",
       command: "D:/Temp/extracted/Model Farm.exe",
@@ -220,6 +237,11 @@ test("portable preparation starts the GUI before returning its extracted headles
     }),
   });
 
+  assert.equal(spawnedCommand, "D:/Dist/ModelFarm-Portable-1.4.0.exe");
+  assert.equal(prepared.portableExe, "D:/Dist/ModelFarm-Portable-1.4.0.exe");
+  assert.equal(prepared.portableSource, "option");
+  assert.equal(prepared.appVersion, "1.4.0");
+  assert.deepEqual(prepared.verification, { required: false, evidence: [], verified: false });
   assert.equal(spawnOptions.env.PATH, "kept-path");
   assert.equal(spawnOptions.env.TOOLBOX_MCP_HOME, config.mcpHome);
   assert.equal(spawnOptions.env.TOOLBOX_MCP_PORT, "0");
@@ -232,31 +254,53 @@ test("portable preparation starts the GUI before returning its extracted headles
 
 test("portable preparation defaults extraction and temp paths beneath the D-drive data directory", async () => {
   const config = parseConfig({ TOOLBOX_ROUTER_MCP_RUNTIME: "portable" });
-  const gui = new EventEmitter();
-  gui.exitCode = null;
-  gui.signalCode = null;
-  gui.kill = () => {
-    queueMicrotask(() => {
-      gui.exitCode = 0;
-      gui.emit("exit", 0, null);
-    });
-    return true;
-  };
+  const gui = createPortableGui();
   let spawnOptions;
   let discoveredTempRoot;
+  let artifactRoot;
 
   const prepared = await prepareMcpRuntime(config, {
-    env: { PATH: "kept-path", TEMP: "C:/Users/test/AppData/Local/Temp", TMP: "C:/Users/test/AppData/Local/Temp" },
-    portableExe: "D:/Dist/ModelFarm-Portable-0.9.25.exe",
+    env: {
+      PATH: "kept-path",
+      TEMP: "C:/Users/test/AppData/Local/Temp",
+      TMP: "C:/Users/test/AppData/Local/Temp",
+      TOOLBOX_ROUTER_MCP_PORTABLE_DIR: "D:/Dist",
+      APPDATA: "D:/Roaming",
+    },
     spawnImpl: (_command, _args, options) => {
       spawnOptions = options;
       return gui;
     },
-    existsSync: () => true,
     readdirImpl: async (root) => {
-      discoveredTempRoot = root;
+      if (root === "D:/Dist") {
+        artifactRoot = root;
+        return [
+          { name: "ModelFarm-Portable-1.9.9.exe", isFile: () => true },
+          { name: "ModelFarm-Portable-1.10.0-rc.1.exe", isFile: () => true },
+          { name: "ModelFarm-Portable-1.10.0.exe", isFile: () => true },
+          { name: "SHA256SUMS.txt", isFile: () => true },
+        ];
+      }
       return [];
     },
+    readFile: async (path) => {
+      if (path === "D:/Dist/SHA256SUMS.txt") {
+        return `1111111111111111111111111111111111111111111111111111111111111111  ModelFarm-Portable-1.10.0.exe\r\n`;
+      }
+      if (path === "D:/Dist/ModelFarm-Portable-1.10.0.exe.receipt.json") {
+        return JSON.stringify({
+          format: "toolbox-portable-artifact",
+          formatVersion: 1,
+          artifactName: "ModelFarm-Portable-1.10.0.exe",
+          appVersion: "1.10.0",
+          bytes: 2048,
+          sha256: "1".repeat(64),
+        });
+      }
+      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    },
+    statImpl: async (path) => ({ size: path === "D:/Dist/ModelFarm-Portable-1.10.0.exe" ? 2048 : 1024, isFile: () => true, isDirectory: () => false }),
+    hashFile: async (path) => (path === "D:/Dist/ModelFarm-Portable-1.10.0.exe" ? "1".repeat(64) : "0".repeat(64)),
     findPortableRuntimeImpl: async ({ tempRoot }) => {
       discoveredTempRoot = tempRoot;
       return {
@@ -269,11 +313,25 @@ test("portable preparation defaults extraction and temp paths beneath the D-driv
     },
   });
 
+  assert.equal(artifactRoot, "D:/Dist");
   assert.equal(discoveredTempRoot, "D:/Projects/toolbox/toolbox-router/portable-temp");
+  assert.equal(prepared.portableExe, "D:/Dist/ModelFarm-Portable-1.10.0.exe");
+  assert.equal(prepared.portableSource, "artifact");
+  assert.deepEqual(prepared.verification.evidence, ["SHA256SUMS.txt", "ModelFarm-Portable-1.10.0.exe.receipt.json"]);
+  assert.deepEqual(prepared.verification.receipt, {
+    format: "toolbox-portable-artifact",
+    formatVersion: 1,
+    artifactName: "ModelFarm-Portable-1.10.0.exe",
+    appVersion: "1.10.0",
+    bytes: 2048,
+    sha256: "1".repeat(64),
+  });
   assert.equal(spawnOptions.env.TEMP, "D:/Projects/toolbox/toolbox-router/portable-temp");
   assert.equal(spawnOptions.env.TMP, "D:/Projects/toolbox/toolbox-router/portable-temp");
+  assert.equal(spawnOptions.env.PORTABLE_EXECUTABLE_DIR, "D:/Projects/toolbox/toolbox-router/portable-home");
   assert.equal(spawnOptions.env.PATH, "kept-path");
   assert.equal(prepared.gui, gui);
+  assert.equal(prepared.extractDir, "D:/Projects/toolbox/toolbox-router/portable-temp/extracted");
   await stopLaunchedProcess(gui, 100);
 });
 

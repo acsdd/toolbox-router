@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createWriteStream, existsSync as fsExistsSync } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile as fsReadFile, rm, stat as fsStat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { dirname, join, resolve, win32 } from "node:path";
@@ -9,15 +9,19 @@ import { fileURLToPath } from "node:url";
 
 import { advertisedHost, assertSecureRouterKey, isWildcardHost, parseConfig } from "../src/config.mjs";
 import { readQoderRouterKey } from "../src/router-credential.mjs";
+import {
+  evaluatePortableDiscovery,
+  normalizePath,
+  parsePortableArtifactName,
+  portableError,
+  selectLatestPortableArtifact,
+  sha256File,
+  verifyPortableArtifact,
+} from "./portable-artifact.mjs";
 
 const SERVER_PATH = fileURLToPath(new URL("../src/server.mjs", import.meta.url));
 const DEFAULT_TOOLBOX_SOURCE = "D:/Projects/Toolbox/toolbox-mcp";
-const DEFAULT_PORTABLE_EXE = "D:/Projects/Toolbox/toolbox-mcp/dist/ModelFarm-Portable-0.9.25.exe";
 const DEFAULT_PORTABLE_TEMP = "D:/Projects/toolbox/toolbox-router/portable-temp";
-
-function normalizePath(path) {
-  return path.replaceAll("\\", "/").replace(/\/+$/, "");
-}
 
 export function findIPv4Address(address, interfaces = networkInterfaces()) {
   for (const [name, addresses] of Object.entries(interfaces)) {
@@ -191,17 +195,199 @@ export async function stopRouterProcess(child, gracefulTimeoutMs = 2_000) {
   child.removeListener("exit", onExit);
 }
 
+function cleanSetting(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+async function resolveExplicitPortableExecutable(filePath, source, { readFile, stat, hashFile }) {
+  const portableExe = normalizePath(filePath);
+  let stats;
+  try {
+    stats = await stat(portableExe);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+      throw new Error(`Portable Model Farm artifact not found: ${portableExe}`);
+    }
+    throw portableError(
+      "PORTABLE_ARTIFACT_UNREADABLE",
+      `Portable Model Farm artifact could not be inspected: ${portableExe} (${typeof error?.code === "string" ? error.code : "unknown error"})`,
+    );
+  }
+  if (!stats.isFile()) {
+    throw portableError("PORTABLE_ARTIFACT_UNREADABLE", `Portable Model Farm artifact is not a regular file: ${portableExe}`);
+  }
+  const appVersion = parsePortableArtifactVersion(portableExe);
+  const verification = await verifyPortableArtifact(portableExe, {
+    required: false,
+    appVersion,
+    readFile,
+    stat,
+    hashFile,
+  });
+  return { portableExe, source, ...(appVersion ? { appVersion } : {}), verification };
+}
+
+function parsePortableArtifactVersion(filePath) {
+  const parsed = parsePortableArtifactName(filePath.slice(filePath.lastIndexOf("/") + 1));
+  return parsed && !parsed.malformed ? parsed.version : undefined;
+}
+
+async function readDiscoveryFile(path, { explicit, readFile }) {
+  try {
+    const content = await readFile(path);
+    return Buffer.isBuffer(content) ? content.toString("utf8") : String(content);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+      if (explicit) throw portableError("DISCOVERY_MISSING", `Discovery file not found: ${path}`);
+      return undefined;
+    }
+    throw portableError(
+      "DISCOVERY_UNREADABLE",
+      `Discovery file could not be read: ${path} (${typeof error?.code === "string" ? error.code : "unknown error"})`,
+    );
+  }
+}
+
+// Inspects every present discovery file. Absence of all of them permits the
+// artifact fallback; a present but malformed, incompatible, or ambiguous set
+// fails clearly. Only executable path and app version leave this function.
+async function resolveDiscoveredPortableExecutable({ env, artifactDirectory, readFile, stat, hashFile }) {
+  const explicitPath = cleanSetting(env.TOOLBOX_ROUTER_MCP_DISCOVERY_PATH);
+  const candidatePaths = explicitPath
+    ? [normalizePath(explicitPath)]
+    : [
+        env.APPDATA?.trim() ? normalizePath(join(env.APPDATA.trim(), "Model Farm", "control", "discovery.json")) : "",
+        normalizePath(join(artifactDirectory, "ModelFarm-data", "settings", "control", "discovery.json")),
+      ].filter(Boolean);
+
+  const present = [];
+  for (const path of candidatePaths) {
+    const text = await readDiscoveryFile(path, { explicit: Boolean(explicitPath), readFile });
+    if (text !== undefined) present.push({ path, text });
+  }
+  if (present.length === 0) return undefined;
+
+  const compatible = [];
+  const rejected = [];
+  for (const { path, text } of present) {
+    let record;
+    try {
+      record = JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
+    } catch {
+      throw portableError("DISCOVERY_MALFORMED", `Discovery file is not valid JSON: ${path}`);
+    }
+    const evaluation = evaluatePortableDiscovery(record);
+    if (!evaluation.compatible) {
+      rejected.push(`${path} (${evaluation.reason})`);
+      continue;
+    }
+    let stats;
+    try {
+      stats = await stat(evaluation.executablePath);
+    } catch {
+      stats = undefined;
+    }
+    if (!stats?.isFile()) {
+      rejected.push(`${path} (executablePath is not an existing regular file: ${evaluation.executablePath})`);
+      continue;
+    }
+    compatible.push({ discoveryPath: path, ...evaluation });
+  }
+
+  if (compatible.length === 0) {
+    throw portableError(
+      "DISCOVERY_INCOMPATIBLE",
+      `No compatible portable Model Farm discovery record: ${rejected.join("; ")}; set TOOLBOX_ROUTER_MCP_PORTABLE_EXE to select a portable executable explicitly`,
+    );
+  }
+  const distinctExecutables = new Set(compatible.map((entry) => entry.executablePath.toLowerCase()));
+  if (distinctExecutables.size > 1) {
+    throw portableError(
+      "DISCOVERY_AMBIGUOUS",
+      `Ambiguous portable Model Farm discovery records: ${compatible
+        .map((entry) => `${entry.discoveryPath} -> ${entry.executablePath}`)
+        .join("; ")}; set TOOLBOX_ROUTER_MCP_PORTABLE_EXE to choose one`,
+    );
+  }
+
+  const selected = compatible[0];
+  const verification = await verifyPortableArtifact(selected.executablePath, {
+    required: false,
+    appVersion: parsePortableArtifactVersion(selected.executablePath),
+    readFile,
+    stat,
+    hashFile,
+  });
+  return {
+    portableExe: selected.executablePath,
+    source: "discovery",
+    discoveryPath: selected.discoveryPath,
+    ...(selected.appVersion ? { appVersion: selected.appVersion } : {}),
+    verification,
+  };
+}
+
+// Resolution order for the portable Model Farm executable:
+//   1. explicit `portableExe` option
+//   2. TOOLBOX_ROUTER_MCP_PORTABLE_EXE
+//   3. a compatible portable discovery schema-v1 record
+//   4. the latest verified ModelFarm-Portable-<semver>.exe in the artifact directory
+// Explicit paths are authoritative and never fall back; artifact fallback
+// requires at least one valid checksum or receipt beside the selected file.
+export async function resolvePortableExecutable({
+  env = process.env,
+  portableExe,
+  sourceRoot = env.TOOLBOX_ROUTER_MCP_SOURCE_ROOT?.trim() || DEFAULT_TOOLBOX_SOURCE,
+  readFile = fsReadFile,
+  readdirImpl = readdir,
+  statImpl = fsStat,
+  hashFile = sha256File,
+} = {}) {
+  const ports = { readFile, stat: statImpl, hashFile };
+  const option = cleanSetting(portableExe);
+  if (option) return resolveExplicitPortableExecutable(option, "option", ports);
+  const fromEnvironment = cleanSetting(env.TOOLBOX_ROUTER_MCP_PORTABLE_EXE);
+  if (fromEnvironment) return resolveExplicitPortableExecutable(fromEnvironment, "environment", ports);
+
+  const artifactDirectory = normalizePath(cleanSetting(env.TOOLBOX_ROUTER_MCP_PORTABLE_DIR) || join(sourceRoot, "dist"));
+  const discovered = await resolveDiscoveredPortableExecutable({ env, artifactDirectory, ...ports });
+  if (discovered) return discovered;
+
+  let entries;
+  try {
+    entries = await readdirImpl(artifactDirectory, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    entries = [];
+  }
+  const fileNames = entries
+    .filter((entry) => typeof entry.isFile === "function" && entry.isFile())
+    .map((entry) => entry.name);
+  const selected = selectLatestPortableArtifact(fileNames, { directory: artifactDirectory });
+  const artifactPath = normalizePath(join(artifactDirectory, selected.name));
+  const verification = await verifyPortableArtifact(artifactPath, {
+    required: true,
+    appVersion: selected.version,
+    ...ports,
+  });
+  return { portableExe: artifactPath, source: "artifact", appVersion: selected.version, verification };
+}
+
 export async function prepareMcpRuntime(
   config,
   {
     env = process.env,
     tempRoot = normalizePath(join(config.dataDir, "portable-temp")),
     sourceRoot = env.TOOLBOX_ROUTER_MCP_SOURCE_ROOT?.trim() || DEFAULT_TOOLBOX_SOURCE,
-    portableExe = DEFAULT_PORTABLE_EXE,
+    portableExe,
     spawnImpl = spawn,
     readdirImpl = readdir,
     findPortableRuntimeImpl = findPortableRuntime,
+    resolvePortableExecutableImpl = resolvePortableExecutable,
     existsSync = fsExistsSync,
+    readFile = fsReadFile,
+    statImpl = fsStat,
+    hashFile = sha256File,
   } = {},
 ) {
   if (config.mcp.runtime === "source") {
@@ -213,9 +399,16 @@ export async function prepareMcpRuntime(
   if (config.mcp.runtime !== "portable") {
     throw new Error(`Unsupported MCP runtime: ${config.mcp.runtime}`);
   }
-  if (!existsSync(normalizePath(portableExe))) {
-    throw new Error(`Portable Model Farm artifact not found: ${normalizePath(portableExe)}`);
-  }
+  const resolution = await resolvePortableExecutableImpl({
+    env,
+    portableExe,
+    sourceRoot,
+    readFile,
+    readdirImpl,
+    statImpl,
+    hashFile,
+  });
+  const { portableExe: resolvedPortableExe } = resolution;
 
   const extractionTempRoot = normalizePath(tempRoot);
   await mkdir(extractionTempRoot, { recursive: true });
@@ -239,7 +432,7 @@ export async function prepareMcpRuntime(
     TOOLBOX_MCP_PORT: "0",
   };
   delete guiEnv.ELECTRON_RUN_AS_NODE;
-  const gui = spawnImpl(normalizePath(portableExe), [], {
+  const gui = spawnImpl(resolvedPortableExe, [], {
     cwd: portableDir,
     env: guiEnv,
     stdio: "inherit",
@@ -258,7 +451,22 @@ export async function prepareMcpRuntime(
         throw new Error(`Portable Model Farm exited before extraction completed (code ${gui.exitCode}, signal ${gui.signalCode})`);
       }
       const runtime = await findPortableRuntimeImpl({ tempRoot: extractionTempRoot, baseline });
-      if (runtime) return { ...runtime, gui };
+      if (runtime) {
+        const {
+          portableExe: selectedPortableExe,
+          source: portableSource,
+          verification,
+          appVersion,
+        } = resolution;
+        return {
+          ...runtime,
+          gui,
+          portableExe: selectedPortableExe,
+          portableSource,
+          verification,
+          ...(appVersion ? { appVersion } : {}),
+        };
+      }
       await delay(100);
     }
     throw new Error(`Portable Model Farm did not expose an extracted MCP runtime within ${config.mcp.startupTimeoutMs}ms`);
@@ -492,6 +700,7 @@ async function main() {
       config.mcp.cwd = runtime.cwd;
       if (runtime.contractPath) config.mcp.contractPath = runtime.contractPath;
       console.log(`[launcher] MCP runtime: ${runtime.runtime}`);
+      if (runtime.portableExe) console.log(`[launcher] Portable executable (${runtime.portableSource}): ${runtime.portableExe}`);
     }
 
     await mkdir(dirname(resolve(config.logFile)), { recursive: true });
