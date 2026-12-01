@@ -95,6 +95,10 @@ export async function runChatLoop({ payload, config, upstream, upstreamModel, br
   const bridgeNames = new Set(bridge.tools.map(toolName));
   const tools = mergeTools(clientTools, bridge.tools);
   const pinnedTools = toolsForChoice(tools, payload.tool_choice);
+  const pinnedName = namedToolChoice(payload.tool_choice);
+  const firstToolChoice = pinnedName && !tools.some((tool) => toolName(tool) === pinnedName)
+    ? "auto"
+    : payload.tool_choice;
   const messages = payload.messages.map((message) => ({ ...message }));
   const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   const startedAt = Date.now();
@@ -104,8 +108,12 @@ export async function runChatLoop({ payload, config, upstream, upstreamModel, br
     // The pinned tool guides the first round only. Later rounds relax the
     // choice to "auto" and restore the full catalogue so the model can answer
     // from the tool result instead of repeating the same call.
-    const roundPayload = { ...payload, messages, tools: round === 1 ? pinnedTools : tools };
-    if (round > 1 && payload.tool_choice !== undefined) roundPayload.tool_choice = "auto";
+    const roundPayload = {
+      ...payload,
+      messages,
+      tools: round === 1 ? pinnedTools : tools,
+      tool_choice: round === 1 ? firstToolChoice : "auto",
+    };
     const options = {
       ...(upstreamModel ? { model: upstreamModel } : {}),
       ...(signal ? { signal } : {}),

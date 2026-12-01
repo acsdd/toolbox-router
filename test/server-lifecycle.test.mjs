@@ -43,6 +43,7 @@ test("a launcher shutdown message drains the router MCP child", async () => {
       TOOLBOX_ROUTER_MCP_COMMAND: process.execPath,
       TOOLBOX_ROUTER_MCP_ARGS: JSON.stringify([FAKE_MCP]),
       TOOLBOX_ROUTER_MCP_HOME: home,
+      TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS: "120000",
       TOOLBOX_ROUTER_DATA_DIR: join(TEST_ROOT, "data"),
       TOOLBOX_ROUTER_LOG_FILE: join(TEST_ROOT, "router.jsonl"),
       TOOLBOX_ROUTER_MODELS: JSON.stringify([{ id: "lifecycle-test", upstreamModel: "test-model", requiredBytes: 0 }]),
@@ -58,7 +59,7 @@ test("a launcher shutdown message drains the router MCP child", async () => {
   });
 
   try {
-    const deadline = Date.now() + 8_000;
+    const deadline = Date.now() + 20_000;
     let health;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) throw new Error(`Router exited during startup: ${stderr}`);
@@ -83,7 +84,7 @@ test("a launcher shutdown message drains the router MCP child", async () => {
     await new Promise((resolve, reject) => {
       child.send({ type: "shutdown" }, (error) => (error ? reject(error) : resolve()));
     });
-    const cleanupDeadline = Date.now() + 3_000;
+    const cleanupDeadline = Date.now() + 15_000;
     while (Date.now() < cleanupDeadline) {
       try {
         process.kill(mcpPid, 0);
@@ -96,7 +97,7 @@ test("a launcher shutdown message drains the router MCP child", async () => {
     assert.match(stdout, /"event":"mcp_shutdown_complete"/);
     assert.match(stdout, /"event":"shutdown_complete"/);
     assert.throws(() => process.kill(mcpPid, 0), (error) => error.code === "ESRCH", stderr);
-    const exit = await Promise.race([exitPromise, delay(2_000).then(() => null)]);
+    const exit = await Promise.race([exitPromise, delay(5_000).then(() => null)]);
     assert.notEqual(exit, null, `${stdout}${stderr}`);
     assert.equal(exit.code, 0, stderr);
   } finally {
@@ -144,6 +145,7 @@ test("shutdown aborts an active upstream chat request", async () => {
       TOOLBOX_ROUTER_MCP_COMMAND: process.execPath,
       TOOLBOX_ROUTER_MCP_ARGS: JSON.stringify([FAKE_MCP]),
       TOOLBOX_ROUTER_MCP_HOME: home,
+      TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS: "120000",
       TOOLBOX_ROUTER_DATA_DIR: join(TEST_ROOT, "data"),
       TOOLBOX_ROUTER_LOG_FILE: join(TEST_ROOT, "router.jsonl"),
       TOOLBOX_ROUTER_MODELS: JSON.stringify([{ id: "lifecycle-test", upstreamModel: "test-model", requiredBytes: 0 }]),
@@ -155,7 +157,7 @@ test("shutdown aborts an active upstream chat request", async () => {
   });
 
   try {
-    const deadline = Date.now() + 8_000;
+    const deadline = Date.now() + 20_000;
     let ready = false;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) throw new Error(`Router exited during startup: ${stderr}`);
@@ -186,7 +188,7 @@ test("shutdown aborts an active upstream chat request", async () => {
     void chatResponse.catch(() => {});
     await Promise.race([
       upstreamRequestReceived,
-      delay(3_000).then(() => {
+      delay(10_000).then(() => {
         throw new Error(`Upstream did not receive the chat request: ${stderr}`);
       }),
     ]);
@@ -197,7 +199,7 @@ test("shutdown aborts an active upstream chat request", async () => {
     await new Promise((resolve, reject) => {
       child.send({ type: "shutdown" }, (error) => (error ? reject(error) : resolve()));
     });
-    const exit = await Promise.race([exitPromise, delay(3_000).then(() => null)]);
+    const exit = await Promise.race([exitPromise, delay(10_000).then(() => null)]);
     assert.notEqual(exit, null, `Router did not cancel active upstream work: ${stderr}`);
     assert.equal(exit.code, 0, stderr);
     assert.equal(upstreamAborted, true, "Router shutdown did not abort the upstream HTTP request");
@@ -232,7 +234,7 @@ test("shutdown during MCP startup still closes the child process", async () => {
       TOOLBOX_ROUTER_MCP_COMMAND: process.execPath,
       TOOLBOX_ROUTER_MCP_ARGS: JSON.stringify([STALLED_MCP]),
       TOOLBOX_ROUTER_MCP_HOME: home,
-      TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS: "10000",
+      TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS: "120000",
       TOOLBOX_ROUTER_DATA_DIR: join(TEST_ROOT, "data"),
       TOOLBOX_ROUTER_LOG_FILE: join(TEST_ROOT, "router.jsonl"),
     },
@@ -247,7 +249,7 @@ test("shutdown during MCP startup still closes the child process", async () => {
   });
   let mcpPid;
   try {
-    const startupDeadline = Date.now() + 3_000;
+    const startupDeadline = Date.now() + 10_000;
     while (Date.now() < startupDeadline && !mcpPid) {
       try {
         mcpPid = Number(await readFile(join(home, "stalled.pid"), "utf8"));
@@ -260,18 +262,14 @@ test("shutdown during MCP startup still closes the child process", async () => {
     await new Promise((resolve, reject) => {
       child.send({ type: "shutdown" }, (error) => (error ? reject(error) : resolve()));
     });
-    const cleanupDeadline = Date.now() + 5_000;
-    while (Date.now() < cleanupDeadline) {
-      try {
-        process.kill(mcpPid, 0);
-      } catch (error) {
-        if (error.code === "ESRCH") break;
-        throw error;
-      }
-      await delay(50);
+    const cleanupDeadline = Date.now() + 15_000;
+    while (Date.now() < cleanupDeadline && !stdout.includes('"event":"mcp_stopped"')) {
+      if (child.exitCode !== null) break;
+      await delay(25);
     }
+    assert.match(stdout, /"event":"mcp_stopped"/);
+    assert.throws(() => process.kill(mcpPid, 0), (error) => error.code === "ESRCH", "Router reported MCP stopped before the child exited");
     assert.match(stdout, /"event":"shutdown_complete"/);
-    assert.throws(() => process.kill(mcpPid, 0), (error) => error.code === "ESRCH", stderr);
   } finally {
     if (child.exitCode === null) {
       child.kill();

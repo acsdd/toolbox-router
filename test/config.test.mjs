@@ -66,6 +66,7 @@ test("parseConfig keeps runtime data and model capacity on D drive", () => {
   assert.equal(config.logFile, "D:/Projects/toolbox/toolbox-router/logs/router.jsonl");
   assert.equal(config.limits.maxModelRounds, 6);
   assert.equal(config.limits.maxToolCallsPerRound, 4);
+  assert.equal(config.mcp.startupTimeoutMs, 120_000);
 });
 
 test("parseConfig accepts explicit bridge upstream and MCP settings", () => {

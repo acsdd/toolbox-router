@@ -221,7 +221,7 @@ export function parseConfig(env = process.env) {
       ? normalizeLocalPath(env.TOOLBOX_ROUTER_MCP_CONTRACT_PATH.trim(), "TOOLBOX_ROUTER_MCP_CONTRACT_PATH")
       : "",
     port: 0,
-    startupTimeoutMs: readInteger(env, "TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS", 15_000, 1_000, 120_000),
+    startupTimeoutMs: readInteger(env, "TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS", 120_000, 1_000, 120_000),
     callTimeoutMs: readInteger(env, "TOOLBOX_ROUTER_MCP_CALL_TIMEOUT_MS", 30_000, 100, 600_000),
     maxResultBytes: readInteger(env, "TOOLBOX_ROUTER_MCP_MAX_RESULT_BYTES", 1024 ** 2, 1_024, 16 * 1024 ** 2),
   };

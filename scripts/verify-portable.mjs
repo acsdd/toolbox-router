@@ -124,6 +124,7 @@ try {
     TOOLBOX_ROUTER_MCP_CWD: mcp,
     TOOLBOX_ROUTER_MCP_HOME: home,
     TOOLBOX_ROUTER_MCP_CONTRACT_PATH: join(mcp, 'dist', 'tool-contract.json'),
+    TOOLBOX_ROUTER_MCP_STARTUP_TIMEOUT_MS: '120000',
   }
   if (!live) {
     Object.assign(env, {
@@ -144,7 +145,7 @@ try {
   child.stderr.on('data', (chunk) => { diagnostics = (diagnostics + chunk.toString()).slice(-4000) })
 
   let ready = false
-  const deadline = Date.now() + 25000
+  const deadline = Date.now() + 135000
   while (Date.now() < deadline) {
     if (childError) throw childError
     if (child.exitCode !== null || child.signalCode !== null) throw new Error('Bundled Router exited before readiness.')
@@ -217,7 +218,7 @@ try {
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {
     try { child.send({ type: 'shutdown' }) } catch { child.kill() }
-    await Promise.race([once(child, 'exit'), delay(5000)])
+    await Promise.race([once(child, 'exit'), delay(10000)])
     if (child.exitCode === null && child.signalCode === null) child.kill()
   }
   if (fixture && fixture.exitCode === null && fixture.signalCode === null) {

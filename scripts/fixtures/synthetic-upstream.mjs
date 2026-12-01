@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 
 const model = 'synthetic-tool-model'
 const maxBodyBytes = 1024 * 1024
+const thoughtSignature = 'synthetic-gemini-thought-signature-v1'
 let round = 0
 
 function sendJson(response, status, body) {
@@ -56,10 +57,18 @@ const server = createServer(async (request, response) => {
         id: `call_synthetic_${round}`,
         type: 'function',
         function: { name: 'system_stats', arguments: '{}' },
+        extra_content: { google: { thought_signature: thoughtSignature } },
       }],
     }
     finishReason = 'tool_calls'
   } else {
+    const signedCall = body.messages.at(-2)?.tool_calls?.[0]
+    if (signedCall?.extra_content?.google?.thought_signature !== thoughtSignature) {
+      sendJson(response, 400, {
+        error: { code: 'upstream_provider_state', message: 'Gemini thought signature was not preserved.' },
+      })
+      return
+    }
     let stats
     try {
       stats = JSON.parse(toolResult.content)

@@ -141,6 +141,7 @@ test("chat loop keeps the full catalogue when the pinned tool is unknown", async
   await run({ tool_choice: { type: "function", function: { name: "not_a_known_tool" } } }, upstream);
 
   assert.deepEqual(requests[0].tools.map((tool) => tool.function.name), ["system_stats", "widgets_export"]);
+  assert.equal(requests[0].tool_choice, "auto");
 });
 
 test("chat loop keeps the full catalogue for steering modes that pin no function", async () => {

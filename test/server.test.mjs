@@ -176,6 +176,66 @@ test("streaming tool calls preserve the function name and arguments", async () =
   assert.match(text, /data: \[DONE\]/);
 });
 
+test("streaming native tool calls preserve Gemini thought signatures", async () => {
+  const signature = "opaque-streaming-thought-signature";
+  const bridgeConfig = parseConfig({
+    TOOLBOX_ROUTER_HOST: "127.0.0.1",
+    TOOLBOX_ROUTER_MODE: "bridge",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
+    TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
+    TOOLBOX_ROUTER_MODELS: JSON.stringify([{ id: "toolbox-spike", upstreamModel: "test-model", requiredBytes: 0 }]),
+  });
+  const bridge = { ready: true, tools: [], status: () => ({ ready: true }) };
+  const upstream = {
+    async complete() {
+      return {
+        choices: [{
+          index: 0,
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "call_signed_probe",
+              type: "function",
+              function: { name: "probe_tool", arguments: '{"probe":"qoder"}' },
+              extra_content: { google: { thought_signature: signature } },
+            }],
+          },
+        }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      };
+    },
+  };
+  const bridgeServer = createRouterServer({ config: bridgeConfig, logger: silentLogger, bridge, upstream });
+  await new Promise((resolve) => bridgeServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${bridgeServer.address().port}/v1/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bridgeConfig.apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "toolbox-spike",
+        messages: [{ role: "user", content: "probe the tool" }],
+        tools: [{ type: "function", function: { name: "probe_tool", parameters: { type: "object", properties: {} } } }],
+        tool_choice: "required",
+        stream: true,
+      }),
+    });
+    const text = await response.text();
+    const deltas = text.split(/\r?\n/)
+      .filter((line) => line.startsWith("data: ") && line !== "data: [DONE]")
+      .map((line) => JSON.parse(line.slice(6)).choices[0].delta);
+    const signedDelta = deltas.find((delta) => delta.tool_calls?.[0]?.extra_content);
+
+    assert.equal(response.status, 200);
+    assert.equal(signedDelta?.tool_calls[0].extra_content.google.thought_signature, signature);
+  } finally {
+    bridgeServer.closeAllConnections();
+    await new Promise((resolve) => bridgeServer.close(resolve));
+  }
+});
+
 test("an unknown model returns a client error instead of a fake success", async () => {
   const response = await fetch(`${baseUrl}/v1/chat/completions`, {
     method: "POST",

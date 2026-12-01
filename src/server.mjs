@@ -247,6 +247,7 @@ function streamBridgeResult(response, config, payload, result) {
                 id: toolCall.id,
                 type: "function",
                 function: { name: toolCall.function.name, arguments: "" },
+                ...(toolCall.extra_content !== undefined ? { extra_content: toolCall.extra_content } : {}),
               },
             ],
           },
