@@ -32,7 +32,7 @@ const discovered = contract.tools.map(({ name, inputSchema, annotations: hints }
 
 test("router policy manifest is deterministic and explicitly classifies every tool", () => {
   assert.equal(policy.service, "toolbox-router");
-  assert.equal(policy.tools.length, 37);
+  assert.equal(policy.tools.length, 38);
   assert.deepEqual(policy, routerPolicyManifest());
   assert.equal(policy.tools.find((tool) => tool.name === "gmail_connect")?.classification, "blocked");
   assert.equal(policy.tools.find((tool) => tool.name === "widgets_import")?.classification, "restricted");

@@ -1,4 +1,5 @@
 export const BRIDGE_TOOL_NAMES = new Set([
+  "toolbox_status",
   "crypto_status",
   "crypto_refresh",
   "crypto_set_watchlist",
