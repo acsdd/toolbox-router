@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
-import { resolveUpstreamCredential } from "../src/upstream-credential.mjs";
+import { isLoopbackBaseUrl, resolveUpstreamCredential } from "../src/upstream-credential.mjs";
+
+test("isLoopbackBaseUrl accepts only loopback hosts", () => {
+  assert.equal(isLoopbackBaseUrl("http://127.0.0.1:8100/v1"), true);
+  assert.equal(isLoopbackBaseUrl("http://localhost:8100/v1"), true);
+  assert.equal(isLoopbackBaseUrl("http://[::1]:8100/v1"), true);
+  assert.equal(isLoopbackBaseUrl("http://192.168.100.66:8100/v1"), false);
+  assert.equal(isLoopbackBaseUrl("not a url"), false);
+  assert.equal(isLoopbackBaseUrl(""), false);
+});
 
 test("resolveUpstreamCredential prefers the explicit environment credential", () => {
   const result = resolveUpstreamCredential(

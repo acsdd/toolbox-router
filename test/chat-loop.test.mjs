@@ -9,7 +9,7 @@ const silentLogger = { info() {}, error() {} };
 function config(overrides = {}) {
   return parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     ...overrides,

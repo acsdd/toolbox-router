@@ -90,7 +90,7 @@ test("buildChildEnv forwards bridge upstream MCP capacity and model settings", (
     TOOLBOX_ROUTER_PORT: "18787",
     TOOLBOX_ROUTER_API_KEY: "launcher-test-key",
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "grok-4.7",
     TOOLBOX_ROUTER_MCP_RUNTIME: "installed",
@@ -102,7 +102,7 @@ test("buildChildEnv forwards bridge upstream MCP capacity and model settings", (
   });
   const childEnv = buildChildEnv(config, { PATH: "kept-path" });
 
-  assert.equal(childEnv.TOOLBOX_ROUTER_UPSTREAM_BASE_URL, "http://localhost:7770/v1");
+  assert.equal(childEnv.TOOLBOX_ROUTER_UPSTREAM_BASE_URL, "http://localhost:8100/v1");
   assert.equal(childEnv.TOOLBOX_ROUTER_UPSTREAM_API_KEY, "upstream-test-key");
   assert.equal(childEnv.TOOLBOX_ROUTER_UPSTREAM_MODEL, "grok-4.7");
   assert.equal(childEnv.TOOLBOX_ROUTER_MCP_RUNTIME, "installed");
@@ -355,7 +355,7 @@ test("bridge smoke checks exercise a real router-owned MCP tool round trip", asy
     TOOLBOX_ROUTER_HOST: "127.0.0.1",
     TOOLBOX_ROUTER_API_KEY: "launcher-test-key",
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
   });

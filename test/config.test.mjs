@@ -72,7 +72,7 @@ test("parseConfig keeps runtime data and model capacity on D drive", () => {
 test("parseConfig accepts explicit bridge upstream and MCP settings", () => {
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "grok-4.7",
     TOOLBOX_ROUTER_UPSTREAM_TIMEOUT_MS: "45000",
@@ -89,7 +89,7 @@ test("parseConfig accepts explicit bridge upstream and MCP settings", () => {
     TOOLBOX_ROUTER_MIN_FREE_BYTES: "1234",
   });
 
-  assert.equal(config.upstream.baseUrl, "http://localhost:7770/v1");
+  assert.equal(config.upstream.baseUrl, "http://localhost:8100/v1");
   assert.equal(config.upstream.apiKey, "upstream-test-key");
   assert.equal(config.upstream.model, "grok-4.7");
   assert.equal(config.upstream.timeoutMs, 45000);
@@ -108,9 +108,22 @@ test("parseConfig accepts explicit bridge upstream and MCP settings", () => {
   assert.equal(config.minFreeBytes, 1234);
 });
 
-test("parseConfig requires an upstream credential in bridge mode", () => {
+test("parseConfig accepts a keyless loopback upstream in bridge mode", () => {
   const env = {
     TOOLBOX_ROUTER_MODE: "bridge",
+    TOOLBOX_ROUTER_QODER_SETTINGS: "D:/Config/missing-settings.json",
+  };
+
+  const config = parseConfig(env);
+  assert.equal(config.upstream.baseUrl, "http://127.0.0.1:8100/v1");
+  assert.equal(config.upstream.apiKey, "jmb-loopback");
+  assert.equal(config.upstream.apiKeySource, "loopback-placeholder");
+});
+
+test("parseConfig requires an upstream credential for a non-loopback gateway in bridge mode", () => {
+  const env = {
+    TOOLBOX_ROUTER_MODE: "bridge",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://192.168.100.66:8100/v1",
     TOOLBOX_ROUTER_QODER_SETTINGS: "D:/Config/missing-settings.json",
   };
 
@@ -171,7 +184,7 @@ test("parseConfig enforces safe bridge loop and timeout bounds", () => {
 test("parseConfig keeps a caller supplied model catalog unchanged", () => {
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "grok-4.7",
     TOOLBOX_ROUTER_MODELS: JSON.stringify([
@@ -190,7 +203,7 @@ test("parseConfig points bridge mode at the LAN gateway with a tool capable upst
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
   });
 
-  assert.equal(config.upstream.baseUrl, "http://127.0.0.1:7770/v1");
+  assert.equal(config.upstream.baseUrl, "http://127.0.0.1:8100/v1");
   assert.equal(config.upstream.model, "gemini-3.8-flash-low");
   assert.equal(config.upstream.apiKeySource, "environment");
 });
@@ -257,7 +270,7 @@ test("parseConfig preserves an explicit MCP contract path and rejects relative p
 test("upstream maxRetries is bounded", () => {
   const bridgeEnv = {
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
   };

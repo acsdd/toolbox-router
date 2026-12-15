@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readQoderRouterKey } from '../src/router-credential.mjs'
 
 test('reads only an unambiguous local Router provider',()=>{
- const read=()=>JSON.stringify({providers:{router:{model:'toolbox-spike',baseUrl:'http://127.0.0.1:18787/v1',apiKey:'synthetic-router-key'},upstream:{model:'other',baseUrl:'http://127.0.0.1:7770/v1',apiKey:'synthetic-upstream-key'}}})
+ const read=()=>JSON.stringify({providers:{router:{model:'toolbox-spike',baseUrl:'http://127.0.0.1:18787/v1',apiKey:'synthetic-router-key'},upstream:{model:'other',baseUrl:'http://127.0.0.1:8100/v1',apiKey:'synthetic-upstream-key'}}})
  assert.equal(readQoderRouterKey({}, {read,home:'C:/example'}),'synthetic-router-key')
 })
 test('fails closed for absent, remote or ambiguous Router providers',()=>{

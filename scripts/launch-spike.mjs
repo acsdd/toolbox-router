@@ -760,7 +760,7 @@ async function main() {
     console.log("Add this custom model in Qoder:");
     console.log("  Provider:  OpenAI Compatible (Chat Completions)");
     console.log(`  Base URL:  ${apiBaseUrl}`);
-    console.log("  API key:   Use your configured Router key (never the AstrLink key)");
+    console.log("  API key:   Use your configured Router key (never the upstream provider key)");
     console.log(`  Model ID:  ${model}`);
     if (wildcard) console.log("  Note:      the Router also accepts requests from the local network");
     console.log(`  Log file:  ${config.logFile}`);

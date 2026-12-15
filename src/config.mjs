@@ -1,6 +1,6 @@
 import { win32 } from "node:path";
 
-import { resolveUpstreamCredential } from "./upstream-credential.mjs";
+import { isLoopbackBaseUrl, LOOPBACK_UPSTREAM_KEY, resolveUpstreamCredential } from "./upstream-credential.mjs";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 18787;
@@ -8,7 +8,7 @@ const DEFAULT_API_KEY = "toolbox-spike-key";
 const DEFAULT_DATA_DIR = "D:/Projects/toolbox/toolbox-router";
 const DEFAULT_MODEL_ROOT = "D:/LMStudio_Downloads";
 const DEFAULT_MIN_FREE_BYTES = 5 * 1024 ** 3;
-const DEFAULT_UPSTREAM_BASE_URL = "http://127.0.0.1:7770/v1";
+export const DEFAULT_UPSTREAM_BASE_URL = "http://127.0.0.1:8100/v1";
 const DEFAULT_UPSTREAM_MODEL = "gemini-3.8-flash-low";
 const FALLBACK_UPSTREAM_MODEL = "gpt-oss-120b-medium";
 
@@ -207,7 +207,11 @@ export function parseConfig(env = process.env) {
   };
 
   if (mode === "bridge") {
-    if (!upstream.apiKey) throw new Error("TOOLBOX_ROUTER_UPSTREAM_API_KEY is required in bridge mode");
+    if (!upstream.apiKey && isLoopbackBaseUrl(upstream.baseUrl)) {
+      upstream.apiKey = LOOPBACK_UPSTREAM_KEY;
+      upstream.apiKeySource = "loopback-placeholder";
+    }
+    if (!upstream.apiKey) throw new Error("TOOLBOX_ROUTER_UPSTREAM_API_KEY is required in bridge mode for a non-loopback gateway");
     if (!upstream.model) throw new Error("TOOLBOX_ROUTER_UPSTREAM_MODEL is required in bridge mode");
   }
 

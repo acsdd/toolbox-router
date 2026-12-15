@@ -1,4 +1,4 @@
-// Explicit live check: synthetic Qoder-style request, AstrLink and isolated MCP.
+// Explicit live check: synthetic Qoder-style request, upstream provider and isolated MCP.
 // The model provider receives only the synthetic prompt and a public crypto status.
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -26,7 +26,7 @@ try {
   });
   const result=await response.json();
   if(!response.ok || result?.choices?.[0]?.message?.role!=='assistant' || !(result?.toolbox?.rounds>=2))throw new Error(`Live request failed (HTTP ${response.status}; completed tool round trip: ${Boolean(result?.toolbox?.rounds>=2)}).`);
-  console.log('Live Qoder-compatible request → Router → AstrLink → Toolbox MCP → response passed.');
+  console.log('Live Qoder-compatible request → Router → upstream provider → Toolbox MCP → response passed.');
 } finally {
   if(server){server.closeAllConnections();await new Promise(resolveClose=>server.close(resolveClose));}
   if(bridge)await bridge.close();

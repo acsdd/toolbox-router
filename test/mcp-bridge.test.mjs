@@ -57,7 +57,7 @@ async function startBridge(overrides = {}, logger = silentLogger) {
   cleanup.push(home);
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_RUNTIME: "source",
@@ -78,7 +78,7 @@ async function startBridge(overrides = {}, logger = silentLogger) {
 function lifecycleConfig(home, overrides = {}) {
   return parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_RUNTIME: "source",
@@ -139,7 +139,7 @@ test("MCP bridge fails startup when a shipped contract disagrees with discovery"
   const entries = [];
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_RUNTIME: "source",
@@ -257,7 +257,7 @@ test("MCP bridge startup logs exclude child stderr", async () => {
   const entries = [];
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_COMMAND: process.execPath,
@@ -295,7 +295,7 @@ test("MCP bridge reports startup failure instead of pretending to be ready", asy
   cleanup.push(home);
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_COMMAND: "D:/Projects/toolbox/toolbox-router/missing-node.exe",
@@ -432,7 +432,7 @@ test("MCP bridge times out when tool discovery stalls", async () => {
   cleanup.push(home);
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
     TOOLBOX_ROUTER_MCP_RUNTIME: "source",
@@ -912,7 +912,7 @@ test("MCP bridge bounds a stalled client shutdown even without a live child", { 
   const entries = [];
   const config = parseConfig({
     TOOLBOX_ROUTER_MODE: "bridge",
-    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:7770/v1",
+    TOOLBOX_ROUTER_UPSTREAM_BASE_URL: "http://localhost:8100/v1",
     TOOLBOX_ROUTER_UPSTREAM_API_KEY: "upstream-test-key",
     TOOLBOX_ROUTER_UPSTREAM_MODEL: "test-model",
   });

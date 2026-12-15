@@ -5,6 +5,19 @@ import { join } from "node:path";
 const DEFAULT_PROVIDER = "local-chat";
 const DISABLED_PROVIDER = "none";
 
+/** Local gateways that accept an unauthenticated loopback request still need a non-empty header value. */
+export const LOOPBACK_UPSTREAM_KEY = "jmb-loopback";
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+export function isLoopbackBaseUrl(baseUrl) {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(baseUrl).hostname.replace(/^\[|\]$/g, "").toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export function resolveUpstreamCredential(
   env = process.env,
   { readFileSync: read = readFileSync, home = homedir() } = {},

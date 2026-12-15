@@ -6,7 +6,8 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { resolveUpstreamCredential } from '../src/upstream-credential.mjs'
+import { isLoopbackBaseUrl, LOOPBACK_UPSTREAM_KEY, resolveUpstreamCredential } from '../src/upstream-credential.mjs'
+import { DEFAULT_UPSTREAM_BASE_URL } from '../src/config.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const bundleIndex = process.argv.indexOf('--bundle')
@@ -15,8 +16,10 @@ const bundle = bundleIndex >= 0 ? resolve(process.argv[bundleIndex + 1]) : join(
 const parent = join(root, 'test-mcp')
 const routerKey = 'portable-synthetic-check-key-2026'
 const live = process.argv.includes('--live')
-const upstreamKey = live ? resolveUpstreamCredential(process.env).apiKey : 'synthetic-only'
-if (!upstreamKey) throw new Error('The live check needs a configured AstrLink provider credential.')
+const liveBaseUrl = process.env.TOOLBOX_ROUTER_UPSTREAM_BASE_URL?.trim() || DEFAULT_UPSTREAM_BASE_URL
+const liveKey = resolveUpstreamCredential(process.env).apiKey
+const upstreamKey = live ? (liveKey || (isLoopbackBaseUrl(liveBaseUrl) ? LOOPBACK_UPSTREAM_KEY : '')) : 'synthetic-only'
+if (!upstreamKey) throw new Error('The live check needs a configured upstream provider credential.')
 
 function safeDiagnostics(text) {
   return text
@@ -185,7 +188,7 @@ try {
     })
     const body = await response.json()
     if (!response.ok || !(body?.toolbox?.rounds >= 2)) throw new Error(`Portable live tool check failed (HTTP ${response.status}).`)
-    console.log('Portable Router → AstrLink → bundled MCP live tool check passed.')
+    console.log('Portable Router → upstream provider → bundled MCP live tool check passed.')
   } else {
     const response = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
       method: 'POST',
