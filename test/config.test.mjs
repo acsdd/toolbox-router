@@ -204,7 +204,7 @@ test("parseConfig points bridge mode at the LAN gateway with a tool capable upst
   });
 
   assert.equal(config.upstream.baseUrl, "http://127.0.0.1:8100/v1");
-  assert.equal(config.upstream.model, "gemini-3.8-flash-low");
+  assert.equal(config.upstream.model, "gemini-3.8-flash");
   assert.equal(config.upstream.apiKeySource, "environment");
 });
 
@@ -215,8 +215,8 @@ test("parseConfig publishes an explicit router owned model catalog in bridge mod
   });
 
   assert.deepEqual(config.models, [
-    { id: "toolbox-spike", upstreamModel: "gemini-3.8-flash-low", requiredBytes: 0 },
-    { id: "toolbox-spike-fast", upstreamModel: "gpt-oss-120b-medium", requiredBytes: 0 },
+    { id: "toolbox-spike", upstreamModel: "gemini-3.8-flash", requiredBytes: 0 },
+    { id: "toolbox-spike-fast", upstreamModel: "openai/gpt-oss-120b", requiredBytes: 0 },
   ]);
 });
 

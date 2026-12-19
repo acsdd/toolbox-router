@@ -9,8 +9,8 @@ const DEFAULT_DATA_DIR = "D:/Projects/toolbox/toolbox-router";
 const DEFAULT_MODEL_ROOT = "D:/LMStudio_Downloads";
 const DEFAULT_MIN_FREE_BYTES = 5 * 1024 ** 3;
 export const DEFAULT_UPSTREAM_BASE_URL = "http://127.0.0.1:8100/v1";
-const DEFAULT_UPSTREAM_MODEL = "gemini-3.8-flash-low";
-const FALLBACK_UPSTREAM_MODEL = "gpt-oss-120b-medium";
+const DEFAULT_UPSTREAM_MODEL = "gemini-3.8-flash";
+const FALLBACK_UPSTREAM_MODEL = "openai/gpt-oss-120b";
 
 /** The public spike key is accepted only by mock mode, never by a live bridge. */
 export function assertSecureRouterKey(config) {
